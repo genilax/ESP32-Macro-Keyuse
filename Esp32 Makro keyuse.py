@@ -65,7 +65,7 @@ LANG_MAP = {
     },
     "한국어 (Korean)": {
         "rec": "매크로 기록", "live": "실시간 제어", "up": "업로드", "del": "삭제",
-        "start": "시작", "stop": Korean_STOP := "중지", "status": "하드웨어 상태", "usb": "USB 직렬 링크",
+        "start": "시작", "stop": "중지", "status": "하드웨어 상태", "usb": "USB 직렬 링크",
         "info_rec": "단축키: CTRL + 마이너스 (-)", "info_live": "단축키: CTRL + 플러스 (+)",
         "tab_macro": "매크로 엔진", "tab_live": "라이브 브리지",
         "esp_info": "모든 ESP32 코드는 프로그램 디렉토리에 있습니다."
