@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+      <class>MainWindow</class>
+      <widget class="QMainWindow" name="MainWindow">
+            <property name="geometry">
+                  <rect>
+                        <x>0</x>
+                        <y>0</y>
+                        <width>1050</width>
+                        <height>720</height>
+                  </rect>
+            </property>
+            <property name="windowTitle">
+                  <string>ESP32 Macro Controller Pro</string>
+            </property>
+            <property name="styleSheet">
+                  <string notr="true">
+                        QMainWindow { background-color: #0f0f0f; }
+                        QTabWidget::pane { border: 2px solid #e74c3c; background-color: #1a1a1a; top: -1px; border-radius: 5px; }
+                        QTabBar::tab { background: #2d2d2d; color: #888; padding: 12px 30px; border-top-left-radius: 5px; border-top-right-radius: 5px; margin-right: 2px; font-weight: bold; }
+                        QTabBar::tab:selected { background: #e74c3c; color: white; }
+                        QPushButton { background-color: #1a1a1a; color: white; border: 2px solid #333; border-radius: 6px; padding: 10px; font-weight: bold; }
+                        QPushButton:hover { border-color: #e74c3c; background-color: #222; }
+                        QPushButton:pressed { background-color: #e74c3c; color: black; }
+                        #pushButton, #pushButton_3 { font-size: 24px; border: 3px solid #e74c3c; color: #e74c3c; background-color: #000; }
+                        QGroupBox { border: 1px solid #e74c3c; color: #e74c3c; margin-top: 20px; font-weight: bold; border-radius: 4px; padding: 15px; }
+                        QLabel { color: #888; font-weight: bold; }
+                        QCheckBox { color: #e74c3c; font-weight: bold; }
+                        QComboBox { background-color: #2d2d2d; color: white; border: 1px solid #e74c3c; border-radius: 4px; padding: 5px; min-width: 150px; }
+                        QComboBox QAbstractItemView { background-color: #1a1a1a; color: white; selection-background-color: #e74c3c; }
+                  </string>
+            </property>
+            <widget class="QWidget" name="centralwidget">
+                  <layout class="QVBoxLayout" name="mainVLayout">
+                        <item>
+                              <widget class="QTabWidget" name="tabWidget">
+                                    <widget class="QWidget" name="macro_tab">
+                                          <attribute name="title">
+                                                <string>MACRO ENGINE</string>
+                                          </attribute>
+                                          <layout class="QVBoxLayout" name="macroVLayout">
+                                                <item>
+                                                      <layout class="QHBoxLayout" name="topActionLayout">
+                                                            <item>
+                                                                  <widget class="QPushButton" name="pushButton_2">
+                                                                        <property name="text">
+                                                                              <string>UPLOAD</string>
+                                                                        </property>
+                                                                  </widget>
+                                                            </item>
+                                                            <item>
+                                                                  <widget class="QPushButton" name="pushButton_6">
+                                                                        <property name="text">
+                                                                              <string>DELETE</string>
+                                                                        </property>
+                                                                  </widget>
+                                                            </item>
+                                                            <item>
+                                                                  <widget class="QPushButton" name="pushButton_4">
+                                                                        <property name="text">
+                                                                              <string>START</string>
+                                                                        </property>
+                                                                  </widget>
+                                                            </item>
+                                                            <item>
+                                                                  <widget class="QPushButton" name="pushButton_5">
+                                                                        <property name="text">
+                                                                              <string>STOP</string>
+                                                                        </property>
+                                                                  </widget>
+                                                            </item>
+                                                      </layout>
+                                                </item>
+                                                <item>
+                                                      <widget class="QPushButton" name="pushButton">
+                                                            <property name="minimumSize">
+                                                                  <size>
+                                                                        <width>400</width>
+                                                                        <height>150</height>
+                                                                  </size>
+                                                            </property>
+                                                            <property name="text">
+                                                                  <string>RECORD MACRO</string>
+                                                            </property>
+                                                      </widget>
+                                                </item>
+                                                <item alignment="Qt::AlignCenter">
+                                                      <widget class="QLabel" name="label_info_1">
+                                                            <property name="text">
+                                                                  <string>SHORTCUT: CTRL + MINUS (-)</string>
+                                                            </property>
+                                                      </widget>
+                                                </item>
+                                                <item alignment="Qt::AlignCenter">
+                                                      <widget class="QGroupBox" name="status_group_1">
+                                                            <property name="title">
+                                                                  <string>STATUS</string>
+                                                            </property>
+                                                            <layout class="QVBoxLayout" name="statusVLayout">
+                                                                  <item alignment="Qt::AlignCenter">
+                                                                        <widget class="QComboBox" name="langCombo">
+                                                                              <property name="toolTip">
+                                                                                    <string>Select Language / Dil Seçin</string>
+                                                                              </property>
+                                                                        </widget>
+                                                                  </item>
+                                                                  <item>
+                                                                        <widget class="QCheckBox" name="checkBox">
+                                                                              <property name="text">
+                                                                                    <string>USB SERIAL</string>
+                                                                              </property>
+                                                                        </widget>
+                                                                  </item>
+                                                                  <item>
+                                                                        <widget class="QCheckBox" name="checkBox_2">
+                                                                              <property name="text">
+                                                                                    <string>WIFI (N/A)</string>
+                                                                              </property>
+                                                                        </widget>
+                                                                  </item>
+                                                            </layout>
+                                                      </widget>
+                                                </item>
+                                          </layout>
+                                    </widget>
+                                    <widget class="QWidget" name="live_tab">
+                                          <attribute name="title">
+                                                <string>LIVE BRIDGE</string>
+                                          </attribute>
+                                          <layout class="QVBoxLayout" name="liveVLayout">
+                                                <item alignment="Qt::AlignCenter">
+                                                      <widget class="QPushButton" name="pushButton_3">
+                                                            <property name="minimumSize">
+                                                                  <size>
+                                                                        <width>400</width>
+                                                                        <height>150</height>
+                                                                  </size>
+                                                            </property>
+                                                            <property name="text">
+                                                                  <string>LIVE CONTROL</string>
+                                                            </property>
+                                                      </widget>
+                                                </item>
+                                                <item alignment="Qt::AlignCenter">
+                                                      <widget class="QLabel" name="label_info_2">
+                                                            <property name="text">
+                                                                  <string>SHORTCUT: CTRL + PLUS (+)</string>
+                                                            </property>
+                                                      </widget>
+                                                </item>
+                                          </layout>
+                                    </widget>
+                              </widget>
+                        </item>
+                  </layout>
+            </widget>
+            <widget class="QStatusBar" name="statusbar"/>
+      </widget>
+</ui>
