@@ -6,8 +6,50 @@ import time
 from PyQt6 import QtWidgets, uic, QtCore, QtGui
 from evdev import InputDevice, ecodes, list_devices
 
+# Add this mapping table inside or outside the class
+EVDEV_TO_HID = {
+    # --- Letters (Lowercase ASCII) ---
+    30: 97,  48: 98,  46: 99,  32: 100, 18: 101, 33: 102, 34: 103, 
+    35: 104, 36: 106, 37: 107, 38: 108, 50: 109, 49: 110, 24: 111, 
+    25: 112, 16: 113, 19: 114, 31: 115, 20: 116, 22: 117, 47: 118, 
+    17: 119, 45: 120, 21: 121, 44: 122, 23: 105,
+
+    # --- Numbers (Top Row) ---
+    2: 49, 3: 50, 4: 51, 5: 52, 6: 53, 7: 54, 8: 55, 9: 56, 10: 57, 11: 48,
+
+    # --- Punctuation and Symbols (Standard US Layout) ---
+    41: 96,  12: 45,  13: 61,  26: 91,  27: 93,  43: 92, 
+    39: 59,  40: 39,  51: 44,  52: 46,  53: 47,
+
+    # --- Function & Control Keys ---
+    28: 10, 1: 27, 14: 8, 15: 9, 57: 32, 29: 128, 42: 129, 
+    56: 130, 125: 131, 54: 133, 97: 132, 100: 134, 58: 193,
+
+    # --- Navigation ---
+    105: 216, 106: 215, 103: 218, 108: 217,
+    111: 212, 110: 210, 102: 211, 107: 214, 104: 213, 109: 214,
+
+    # --- F Keys ---
+    59: 194, 60: 195, 61: 196, 62: 197, 63: 198, 64: 199,
+    65: 200, 66: 201, 67: 202, 68: 203, 87: 204, 88: 205,
+
+    # --- Numpad ---
+    71: 231, 72: 232, 73: 233, 74: 222, 75: 228, 76: 229, 
+    77: 230, 78: 223, 79: 225, 80: 226, 81: 227, 82: 234, 
+    83: 235, 98: 220, 55: 221, 69: 219, 96: 224,
+
+    # --- Multimedia Keys (Added) ---
+    113: 236, # Mute (KEY_MUTE)
+    114: 237, # Volume Down (KEY_VOLUMEDOWN)
+    115: 238, # Volume Up (KEY_VOLUMEUP)
+    164: 239, # Play/Pause (KEY_PLAYPAUSE)
+    163: 240, # Next Song (KEY_NEXTSONG)
+    165: 241, # Previous Song (KEY_PREVIOUSSONG)
+    166: 242, # Stop (KEY_STOPCD)
+}
+
 def ensure_root():
-    """evdev erişimi için root yetkisi kontrolü."""
+    """Check for root privileges for evdev access."""
     if os.geteuid() != 0:
         args = ["pkexec", sys.executable] + sys.argv
         try:
@@ -75,17 +117,17 @@ LANG_MAP = {
 
 class ExperimentalOverlay(QtWidgets.QWidget):
     """
-    Fareyi merkeze hapseden ve bilgisayarda işlem yapılmasını engelleyen kalkan.
+    A shield that traps the mouse in the center and prevents operations on the computer.
     """
     def __init__(self, parent=None):
         super().__init__()
         self.parent = parent
-        # Pencereyi en üstte tut ve çerçevesiz yap
+        # Keep the window on top and frameless
         self.setWindowFlags(QtCore.Qt.WindowType.WindowStaysOnTopHint | QtCore.Qt.WindowType.FramelessWindowHint)
         self.setFixedSize(600, 450)
         self.setStyleSheet("background-color: rgba(0, 0, 0, 200); border: 4px solid #e74c3c; border-radius: 20px;")
 
-        # Ekranın ortasına yerleştir
+        # Center it on the screen
         qr = self.frameGeometry()
         cp = QtGui.QGuiApplication.primaryScreen().availableGeometry().center()
         qr.moveCenter(cp)
@@ -98,16 +140,16 @@ class ExperimentalOverlay(QtWidgets.QWidget):
         layout.addWidget(self.label)
         self.setLayout(layout)
 
-        # İmleci gizle
+        # Hide the cursor
         self.setCursor(QtCore.Qt.CursorShape.BlankCursor)
 
-        # Fareyi hapseden timer (En önemli kısım burası)
+        # Timer that traps the mouse (This is the most important part)
         self.lock_timer = QtCore.QTimer()
         self.lock_timer.timeout.connect(self.keep_mouse_centered)
-        self.lock_timer.start(10) # 10ms'de bir merkeze çek
+        self.lock_timer.start(10) # Pull to center every 10ms
 
     def keep_mouse_centered(self):
-        """Fareyi sürekli overlay penceresinin ortasına ışınlar."""
+        """Continuously teleports the mouse to the center of the overlay window."""
         if self.isVisible():
             center = self.mapToGlobal(self.rect().center())
             QtGui.QCursor.setPos(center)
@@ -161,11 +203,11 @@ class Esp32Controller(QtWidgets.QMainWindow):
 
         lang = LANG_MAP[lang_name]
 
-        # Sekme Başlıklarını Güncelle
+        # Update Tab Titles
         self.tabWidget.setTabText(0, lang.get("tab_macro", "MACRO"))
         self.tabWidget.setTabText(1, lang.get("tab_live", "LIVE"))
 
-        # Buton Metinlerini Güncelle
+        # Update Button Texts
         self.pushButton.setText(lang["rec"])
         self.pushButton_3.setText(lang["live"])
         self.pushButton_2.setText(lang["up"])
@@ -173,17 +215,17 @@ class Esp32Controller(QtWidgets.QMainWindow):
         self.pushButton_4.setText(lang["start"])
         self.pushButton_5.setText(lang["stop"])
 
-        # Etiket ve Grupları Güncelle
+        # Update Labels and Groups
         self.label_info_1.setText(lang["info_rec"])
         self.label_info_2.setText(lang["info_live"])
         self.status_group_1.setTitle(lang["status"])
         self.checkBox.setText(lang["usb"])
 
-        # ESP Bilgi Etiketi (varsa)
+        # ESP Info Label (if it exists)
         if hasattr(self, 'label_esp_path'):
             self.label_esp_path.setText(lang["esp_info"])
 
-        # Arapça için sağdan sola (RTL) desteği
+        # Right-to-left (RTL) support for Arabic
         if "Arabic" in lang_name:
             self.setLayoutDirection(QtCore.Qt.LayoutDirection.RightToLeft)
         else:
@@ -240,15 +282,11 @@ class Esp32Controller(QtWidgets.QMainWindow):
             self.overlay_window = None
 
     def input_bridge(self):
-        """Ham veriyi okuyan ve ESP32'ye hızla gönderen motor."""
         try:
             devices = [InputDevice(path) for path in list_devices()]
             mouse = next((d for d in devices if "mouse" in d.name.lower() and "syna" not in d.name.lower()), None)
             keyboard = next((d for d in devices if "keyboard" in d.name.lower() or "kbd" in d.name.lower()), None)
-
-            if not mouse or not keyboard:
-                QtCore.QMetaObject.invokeMethod(self, "stop_control", QtCore.Qt.ConnectionType.QueuedConnection)
-                return
+            if not mouse or not keyboard: return
 
             self.acc_x, self.acc_y = 0.0, 0.0
             self.mouse_lock = threading.Lock()
@@ -261,12 +299,10 @@ class Esp32Controller(QtWidgets.QMainWindow):
                             cmd = f"A:{ix},{iy}"
                             self.send_command(cmd)
                             if self.pc_macro_recording:
-                                try:
-                                    with open(self.local_macro_file, "a") as f: f.write(cmd + "\n")
-                                except: pass
+                                with open(self.local_macro_file, "a") as f: f.write(cmd + "\n")
                             self.acc_x -= ix
                             self.acc_y -= iy
-                    time.sleep(0.008) # 125Hz - Daha akıcı gönderim
+                    time.sleep(0.008)
 
             def listen_mouse(dev):
                 try:
@@ -291,14 +327,17 @@ class Esp32Controller(QtWidgets.QMainWindow):
                     for event in dev.read_loop():
                         if not self.is_active: break
                         if event.type == ecodes.EV_KEY:
-                            if event.code == ecodes.KEY_ESC:
+                            if event.code == ecodes.KEY_ESC and event.value == 1:
                                 self.is_active = False
                                 break
-                            hid_code = event.code + 8
-                            cmd = f"KP:{hid_code}" if event.value in [1, 2] else f"KR:{hid_code}"
-                            self.send_command(cmd)
-                            if self.pc_macro_recording:
-                                with open(self.local_macro_file, "a") as f: f.write(cmd + "\n")
+                            hid_code = EVDEV_TO_HID.get(event.code)
+                            if hid_code is not None:
+                                if event.value == 1: cmd = f"KP:{hid_code}"
+                                elif event.value == 0: cmd = f"KR:{hid_code}"
+                                else: continue
+                                self.send_command(cmd)
+                                if self.pc_macro_recording:
+                                    with open(self.local_macro_file, "a") as f: f.write(cmd + "\n")
                 except: pass
 
             t_mouse = threading.Thread(target=listen_mouse, args=(mouse,), daemon=True)
@@ -308,9 +347,8 @@ class Esp32Controller(QtWidgets.QMainWindow):
             t_mouse.start(); t_batch.start(); t_kbd.start()
             t_mouse.join(); t_kbd.join()
             QtCore.QMetaObject.invokeMethod(self, "stop_control", QtCore.Qt.ConnectionType.QueuedConnection)
-
         except Exception as e:
-            print(f"Bridge Hata: {e}")
+            print(f"Bridge Error: {e}")
 
     def upload_macro_to_esp(self):
         if not os.path.exists(self.local_macro_file): return
