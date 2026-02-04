@@ -117,51 +117,45 @@ LANG_MAP = {
 
 class ExperimentalOverlay(QtWidgets.QWidget):
     """
-    A shield that traps the mouse in the center and prevents operations on the computer.
+    Overlay shield that traps the mouse cursor in the center 
+    to prevent local computer interaction during remote control.
     """
     def __init__(self, parent=None):
         super().__init__()
         self.parent = parent
-        # Keep the window on top and frameless
         self.setWindowFlags(QtCore.Qt.WindowType.WindowStaysOnTopHint | QtCore.Qt.WindowType.FramelessWindowHint)
         self.setFixedSize(600, 450)
-        self.setStyleSheet("background-color: rgba(0, 0, 0, 200); border: 4px solid #e74c3c; border-radius: 20px;")
+        self.setStyleSheet("background-color: rgba(0, 0, 0, 220); border: 4px solid #e74c3c; border-radius: 20px;")
 
-        # Center it on the screen
         qr = self.frameGeometry()
         cp = QtGui.QGuiApplication.primaryScreen().availableGeometry().center()
         qr.moveCenter(cp)
         self.move(qr.topLeft())
 
         layout = QtWidgets.QVBoxLayout()
+        # Instruction text for the user
         self.label = QtWidgets.QLabel("MOUSE TRAPPED\n\nCtrl + Quote TO EXIT")
         self.label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         self.label.setStyleSheet("color: #e74c3c; font-weight: bold; font-size: 26px; border: none;")
         layout.addWidget(self.label)
         self.setLayout(layout)
 
-        # Hide the cursor
         self.setCursor(QtCore.Qt.CursorShape.BlankCursor)
 
-        # Timer that traps the mouse (This is the most important part)
         self.lock_timer = QtCore.QTimer()
         self.lock_timer.timeout.connect(self.keep_mouse_centered)
-        self.lock_timer.start(10) # Pull to center every 10ms
+        self.lock_timer.start(10)
 
     def keep_mouse_centered(self):
-        """Continuously teleports the mouse to the center of the overlay window."""
+        """Teleports mouse to the center of the window every 10ms."""
         if self.isVisible():
             center = self.mapToGlobal(self.rect().center())
             QtGui.QCursor.setPos(center)
 
     def keyPressEvent(self, event):
-        is_ctrl = event.modifiers() & QtCore.Qt.KeyboardModifier.ControlModifier
-        if is_ctrl and event.key() == QtCore.Qt.Key.Key_Quote:
-            self.lock_timer.stop()
-            if self.parent: 
-                self.parent.stop_control()
-            self.close()
-            
+        """Ignore individual key events; escape logic is handled by evdev bridge."""
+        event.ignore()
+
 class Esp32Controller(QtWidgets.QMainWindow):
     def __init__(self):
         super().__init__()
@@ -169,7 +163,8 @@ class Esp32Controller(QtWidgets.QMainWindow):
         os.chdir(self.current_dir)
 
         ui_path = os.path.join(self.current_dir, 'Esp32 Makro keyuse.ui')
-        uic.loadUi(ui_path, self)
+        if os.path.exists(ui_path):
+            uic.loadUi(ui_path, self)
 
         self.ser = None
         self.is_active = False
@@ -186,6 +181,16 @@ class Esp32Controller(QtWidgets.QMainWindow):
             self.change_language(self.langCombo.currentText())
 
 
+        # Initialize UI connections
+        self.init_ui_connections()
+        
+        # Setup Serial check timer
+        self.timer = QtCore.QTimer()
+        self.timer.timeout.connect(self.check_connection)
+        self.timer.start(2000)
+
+    def init_ui_connections(self):
+        """Connect UI elements to their respective functions."""
         self.pushButton_3.clicked.connect(self.toggle_live_control)
         self.pushButton.clicked.connect(self.toggle_pc_macro_record)
         self.pushButton_2.clicked.connect(self.upload_macro_to_esp)
@@ -193,66 +198,73 @@ class Esp32Controller(QtWidgets.QMainWindow):
         self.pushButton_4.clicked.connect(lambda: self.send_command("R:PLAY"))
         self.pushButton_5.clicked.connect(lambda: self.send_command("R:STOP"))
 
-        self.setup_shortcuts()
-        self.timer = QtCore.QTimer()
-        self.timer.timeout.connect(self.check_connection)
-        self.timer.start(2000)
+        # Setup language selector if exists in UI
+        if hasattr(self, 'langCombo'):
+            self.langCombo.currentTextChanged.connect(self.change_language)
 
+        self.setup_shortcuts()
 
     def change_language(self, lang_name):
+        """Dynamic language switching logic."""
         if lang_name not in LANG_MAP:
             return
 
         lang = LANG_MAP[lang_name]
 
-        # Update Tab Titles
-        self.tabWidget.setTabText(0, lang.get("tab_macro", "MACRO"))
-        self.tabWidget.setTabText(1, lang.get("tab_live", "LIVE"))
+        # Update Tab Widgets
+        if hasattr(self, 'tabWidget'):
+            self.tabWidget.setTabText(0, lang.get("tab_macro", "Macro"))
+            self.tabWidget.setTabText(1, lang.get("tab_live", "Live"))
 
-        # Update Button Texts
-        self.pushButton.setText(lang["rec"])
-        self.pushButton_3.setText(lang["live"])
-        self.pushButton_2.setText(lang["up"])
-        self.pushButton_6.setText(lang["del"])
-        self.pushButton_4.setText(lang["start"])
-        self.pushButton_5.setText(lang["stop"])
+        # Update PushButtons
+        mapping = {
+            'pushButton': "rec",
+            'pushButton_3': "live",
+            'pushButton_2': "up",
+            'pushButton_6': "del",
+            'pushButton_4': "start",
+            'pushButton_5': "stop"
+        }
+        
+        for btn_name, key in mapping.items():
+            if hasattr(self, btn_name):
+                getattr(self, btn_name).setText(lang.get(key, ""))
 
-        # Update Labels and Groups
-        self.label_info_1.setText(lang["info_rec"])
-        self.label_info_2.setText(lang["info_live"])
-        self.status_group_1.setTitle(lang["status"])
-        self.checkBox.setText(lang["usb"])
-
-        # ESP Info Label (if it exists)
-        if hasattr(self, 'label_esp_path'):
-            self.label_esp_path.setText(lang["esp_info"])
-
-        # Right-to-left (RTL) support for Arabic
+        # Update Labels and Checkboxes
+        if hasattr(self, 'label_info_1'): self.label_info_1.setText(lang.get("info_rec", ""))
+        if hasattr(self, 'label_info_2'): self.label_info_2.setText(lang.get("info_live", ""))
+        if hasattr(self, 'checkBox'): self.checkBox.setText(lang.get("usb", "Connected"))
+        
+        # Adjust layout direction for RTL languages
         if "Arabic" in lang_name:
             self.setLayoutDirection(QtCore.Qt.LayoutDirection.RightToLeft)
         else:
             self.setLayoutDirection(QtCore.Qt.LayoutDirection.LeftToRight)
 
     def setup_shortcuts(self):
+        """Hotkey shortcuts for application control."""
         QtGui.QShortcut(QtGui.QKeySequence("Ctrl++"), self).activated.connect(self.toggle_live_control)
         QtGui.QShortcut(QtGui.QKeySequence("Ctrl+-"), self).activated.connect(self.toggle_pc_macro_record)
 
     def check_connection(self):
+        """Poll serial ports to verify ESP32 connection status."""
         if not self.ser or not self.ser.is_open:
             for port in ['/dev/ttyUSB0', '/dev/ttyACM0', '/dev/ttyUSB1']:
                 try:
                     self.ser = serial.Serial(port, 115200, timeout=0)
-                    self.checkBox.setChecked(True)
+                    if hasattr(self, 'checkBox'): self.checkBox.setChecked(True)
                     return
                 except: continue
-            self.checkBox.setChecked(False)
+            if hasattr(self, 'checkBox'): self.checkBox.setChecked(False)
 
     def send_command(self, cmd):
+        """Encodes and sends string commands to ESP32 via Serial."""
         if self.ser and self.ser.is_open:
             try: self.ser.write(f"{cmd}\n".encode())
             except: pass
 
     def toggle_live_control(self):
+        """Starts/Stops the live HID bridge."""
         if not self.is_active:
             self.send_command("R:STOP")
             time.sleep(0.05)
@@ -260,9 +272,11 @@ class Esp32Controller(QtWidgets.QMainWindow):
             self.overlay_window = ExperimentalOverlay(self)
             self.overlay_window.show()
             threading.Thread(target=self.input_bridge, daemon=True).start()
-        else: self.stop_control()
+        else: 
+            self.stop_control()
 
     def toggle_pc_macro_record(self):
+        """Enables macro recording by capturing HID events locally."""
         if not self.pc_macro_recording:
             self.send_command("R:STOP")
             time.sleep(0.05)
@@ -272,28 +286,37 @@ class Esp32Controller(QtWidgets.QMainWindow):
             self.overlay_window.show()
             with open(self.local_macro_file, "w") as f: f.write("")
             threading.Thread(target=self.input_bridge, daemon=True).start()
-        else: self.stop_control()
+        else: 
+            self.stop_control()
 
     @QtCore.pyqtSlot()
     def stop_control(self):
+        """Central function to terminate live control and cleanup UI."""
         self.is_active = False
         self.pc_macro_recording = False
         self.send_command("KALLR")
         if self.overlay_window:
+            if hasattr(self.overlay_window, 'lock_timer'):
+                self.overlay_window.lock_timer.stop()
             self.overlay_window.close()
             self.overlay_window = None
 
     def input_bridge(self):
+        """Core engine that bridges physical HID devices to Serial commands."""
         try:
             devices = [InputDevice(path) for path in list_devices()]
             mouse = next((d for d in devices if "mouse" in d.name.lower() and "syna" not in d.name.lower()), None)
             keyboard = next((d for d in devices if "keyboard" in d.name.lower() or "kbd" in d.name.lower()), None)
-            if not mouse or not keyboard: return
+            
+            if not mouse or not keyboard: 
+                print("Critical: Input devices not found.")
+                return
 
             self.acc_x, self.acc_y = 0.0, 0.0
             self.mouse_lock = threading.Lock()
 
             def send_mouse_batch():
+                """Aggregates mouse movements into timed batches to reduce Serial overhead."""
                 while self.is_active:
                     with self.mouse_lock:
                         ix, iy = int(self.acc_x), int(self.acc_y)
@@ -307,6 +330,7 @@ class Esp32Controller(QtWidgets.QMainWindow):
                     time.sleep(0.008)
 
             def listen_mouse(dev):
+                """Captures physical mouse events (movement and clicks)."""
                 try:
                     for event in dev.read_loop():
                         if not self.is_active: break
@@ -325,13 +349,17 @@ class Esp32Controller(QtWidgets.QMainWindow):
                 except: pass
 
             def listen_keyboard(dev):
+                """Captures physical keyboard events with Exit-Combination check."""
                 ctrl_pressed = False 
                 try:
                     for event in dev.read_loop():
                         if not self.is_active: break
                         if event.type == ecodes.EV_KEY:
+                            # Tracking Ctrl state
                             if event.code in [29, 97]:
-                                ctrl_pressed = (event.value > 0) 
+                                ctrl_pressed = (event.value > 0)
+                            
+                            # Exit Condition: Ctrl + Quote (Code 41)
                             if event.code == 41 and event.value == 1 and ctrl_pressed:
                                 self.is_active = False
                                 break
@@ -340,25 +368,29 @@ class Esp32Controller(QtWidgets.QMainWindow):
                             if hid_code is not None:
                                 if event.value == 1: cmd = f"KP:{hid_code}"
                                 elif event.value == 0: cmd = f"KR:{hid_code}"
-                                elif event.value == 2: continue 
                                 else: continue
                                 self.send_command(cmd)
                                 if self.pc_macro_recording:
                                     with open(self.local_macro_file, "a") as f: f.write(cmd + "\n")
-                except: 
-                    pass
+                except: pass
 
+            # Launching worker threads
             t_mouse = threading.Thread(target=listen_mouse, args=(mouse,), daemon=True)
             t_batch = threading.Thread(target=send_mouse_batch, daemon=True)
             t_kbd = threading.Thread(target=listen_keyboard, args=(keyboard,), daemon=True)
 
             t_mouse.start(); t_batch.start(); t_kbd.start()
-            t_mouse.join(); t_kbd.join()
+            
+            while self.is_active:
+                time.sleep(0.1)
+
+            # Safeguard: Ensure UI update happens on the main thread
             QtCore.QMetaObject.invokeMethod(self, "stop_control", QtCore.Qt.ConnectionType.QueuedConnection)
         except Exception as e:
-            print(f"Bridge Error: {e}")
+            print(f"Bridge Thread Error: {e}")
 
     def upload_macro_to_esp(self):
+        """Asynchronously uploads the local macro file to ESP32 filesystem."""
         if not os.path.exists(self.local_macro_file): return
         threading.Thread(target=self._upload_worker, daemon=True).start()
 
