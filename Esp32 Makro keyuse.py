@@ -134,7 +134,7 @@ class ExperimentalOverlay(QtWidgets.QWidget):
         self.move(qr.topLeft())
 
         layout = QtWidgets.QVBoxLayout()
-        self.label = QtWidgets.QLabel("MOUSE TRAPPED\n\nESC TO EXIT")
+        self.label = QtWidgets.QLabel("MOUSE TRAPPED\n\nCtrl + Quote TO EXIT")
         self.label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         self.label.setStyleSheet("color: #e74c3c; font-weight: bold; font-size: 26px; border: none;")
         layout.addWidget(self.label)
@@ -155,11 +155,13 @@ class ExperimentalOverlay(QtWidgets.QWidget):
             QtGui.QCursor.setPos(center)
 
     def keyPressEvent(self, event):
-        if event.key() == QtCore.Qt.Key.Key_Escape:
+        is_ctrl = event.modifiers() & QtCore.Qt.KeyboardModifier.ControlModifier
+        if is_ctrl and event.key() == QtCore.Qt.Key.Key_Quote:
             self.lock_timer.stop()
-            if self.parent: self.parent.stop_control()
+            if self.parent: 
+                self.parent.stop_control()
             self.close()
-
+            
 class Esp32Controller(QtWidgets.QMainWindow):
     def __init__(self):
         super().__init__()
@@ -323,22 +325,28 @@ class Esp32Controller(QtWidgets.QMainWindow):
                 except: pass
 
             def listen_keyboard(dev):
+                ctrl_pressed = False 
                 try:
                     for event in dev.read_loop():
                         if not self.is_active: break
                         if event.type == ecodes.EV_KEY:
-                            if event.code == ecodes.KEY_ESC and event.value == 1:
+                            if event.code in [29, 97]:
+                                ctrl_pressed = (event.value > 0) 
+                            if event.code == 41 and event.value == 1 and ctrl_pressed:
                                 self.is_active = False
                                 break
+
                             hid_code = EVDEV_TO_HID.get(event.code)
                             if hid_code is not None:
                                 if event.value == 1: cmd = f"KP:{hid_code}"
                                 elif event.value == 0: cmd = f"KR:{hid_code}"
+                                elif event.value == 2: continue 
                                 else: continue
                                 self.send_command(cmd)
                                 if self.pc_macro_recording:
                                     with open(self.local_macro_file, "a") as f: f.write(cmd + "\n")
-                except: pass
+                except: 
+                    pass
 
             t_mouse = threading.Thread(target=listen_mouse, args=(mouse,), daemon=True)
             t_batch = threading.Thread(target=send_mouse_batch, daemon=True)
