@@ -7,6 +7,7 @@ volatile bool isPlaying = false;    // Status for macro playback
 volatile bool isWriting = false;    // Status for file recording
 std::queue<String> commandQueue;    // Queue for live control commands
 File macroFile;                     // Local storage file for macros
+SemaphoreHandle_t queueMutex;       // Mutex to protect commandQueue
 
 TaskHandle_t TaskCommunication;     // Dual-core task handle
 
@@ -27,7 +28,11 @@ void CommunicationLoop(void * pvParameters) {
       }
       else if (cmd == "R:STOP") {
         isPlaying = false;
-        while(!commandQueue.empty()) commandQueue.pop(); // Clear queue
+        // Safely clear the command queue using the mutex
+        if (xSemaphoreTake(queueMutex, portMAX_DELAY) == pdTRUE) {
+          while(!commandQueue.empty()) commandQueue.pop(); // Clear queue
+          xSemaphoreGive(queueMutex);
+        }
         Keyboard.releaseAll();
       }
       else if (cmd == "W:START") {
@@ -50,8 +55,11 @@ void CommunicationLoop(void * pvParameters) {
         if (isWriting) {
           macroFile.println(cmd);
         } else if (!isPlaying) {
-          // Limit queue size to prevent memory overflow
-          if(commandQueue.size() < 150) commandQueue.push(cmd);
+          // Safely push to the command queue using the mutex
+          if (xSemaphoreTake(queueMutex, portMAX_DELAY) == pdTRUE) {
+            if(commandQueue.size() < 150) commandQueue.push(cmd);
+            xSemaphoreGive(queueMutex);
+          }
         }
       }
     }
@@ -59,6 +67,10 @@ void CommunicationLoop(void * pvParameters) {
   }
 }
 
+/**
+ * Function: runAction
+ * Parses and executes HID commands (Mouse/Keyboard)
+ */
 /**
  * Function: runAction
  * Parses and executes HID commands (Mouse/Keyboard)
@@ -73,7 +85,7 @@ void runAction(String cmd) {
       Mouse.move(x, y);
     }
   }
-  // 2. Mouse Buttons (ML:1 Press, ML:0 Release)
+  // 2. Mouse Buttons
   else if (cmd.startsWith("ML:")) {
     if (cmd.substring(3) == "1") Mouse.press(MOUSE_LEFT);
     else Mouse.release(MOUSE_LEFT);
@@ -82,14 +94,31 @@ void runAction(String cmd) {
     if (cmd.substring(3) == "1") Mouse.press(MOUSE_RIGHT);
     else Mouse.release(MOUSE_RIGHT);
   }
-  // 3. Raw Keyboard HID Codes (KP: Press, KR: Release)
-  else if (cmd.startsWith("KP:")) {
-    int scancode = cmd.substring(3).toInt();
-    Keyboard.press((uint8_t)scancode);
-  }
-  else if (cmd.startsWith("KR:")) {
-    int scancode = cmd.substring(3).toInt();
-    Keyboard.release((uint8_t)scancode);
+  // 3. Keyboard Actions (
+  else if (cmd.startsWith("KP:") || cmd.startsWith("KR:")) {
+    bool isPress = cmd.startsWith("KP:");
+    int val = cmd.substring(3).toInt();
+
+    // Numpad 
+    if (val >= 225 && val <= 234) {
+      /* * if (!Keyboard.numLock())
+       */
+      if (Keyboard.numLock()) { 
+        // NumLock ASCII dönüşümü transformation
+        int targetChar = (val == 234) ? 48 : (val - 176);
+        if (isPress) Keyboard.press((uint8_t)targetChar);
+        else Keyboard.release((uint8_t)targetChar);
+      } 
+      else {
+        // NumLock close
+        if (isPress) Keyboard.press((uint8_t)val);
+        else Keyboard.release((uint8_t)val);
+      }
+    } 
+    else {
+      if (isPress) Keyboard.press((uint8_t)val);
+      else Keyboard.release((uint8_t)val);
+    }
   }
 }
 
@@ -97,6 +126,9 @@ void setup() {
   Serial.begin(115200);
   Keyboard.begin();
   Mouse.begin();
+
+  // Create the mutex to protect the queue
+  queueMutex = xSemaphoreCreateMutex();
 
   // Initialize Filesystem
   if(!LittleFS.begin(true)) {
@@ -123,10 +155,25 @@ void loop() {
     return;
   }
 
-  // Process Live Commands
-  if (!isPlaying && !commandQueue.empty()) {
-    runAction(commandQueue.front());
-    commandQueue.pop();
+  // Process Live Commands from the queue
+  if (!isPlaying) {
+    String cmdToRun = "";
+    bool hasCmd = false;
+
+    // Safely check and retrieve a command from the queue
+    if (xSemaphoreTake(queueMutex, (TickType_t)10) == pdTRUE) {
+        if (!commandQueue.empty()) {
+            cmdToRun = commandQueue.front();
+            commandQueue.pop();
+            hasCmd = true;
+        }
+        xSemaphoreGive(queueMutex);
+    }
+    
+    // Run the action outside of the lock to minimize blocking time
+    if(hasCmd){
+        runAction(cmdToRun);
+    }
   }
 
   // Process Saved Macro Playback
