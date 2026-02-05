@@ -2,6 +2,9 @@
 #include <LittleFS.h>
 #include <queue>
 
+bool numLockState = true;   
+
+
 // --- Global Variables ---
 volatile bool isPlaying = false;    // Status for macro playback
 volatile bool isWriting = false;    // Status for file recording
@@ -99,26 +102,34 @@ void runAction(String cmd) {
     bool isPress = cmd.startsWith("KP:");
     int val = cmd.substring(3).toInt();
 
-    // Numpad 
+    // NUMPAD
     if (val >= 225 && val <= 234) {
-      /* * if (!Keyboard.numLock())
-       */
-      if (Keyboard.numLock()) { 
-        // NumLock ASCII dönüşümü transformation
-        int targetChar = (val == 234) ? 48 : (val - 176);
-        if (isPress) Keyboard.press((uint8_t)targetChar);
-        else Keyboard.release((uint8_t)targetChar);
-      } 
-      else {
-        // NumLock close
+      if (numLockState) {
+        // ASCII dönüşümü
+        int targetChar;
+        switch (val) {
+          case 225: targetChar = '1'; break;
+          case 226: targetChar = '2'; break;
+          case 227: targetChar = '3'; break;
+          case 228: targetChar = '4'; break;
+          case 229: targetChar = '5'; break;
+          case 230: targetChar = '6'; break;
+          case 231: targetChar = '7'; break;
+          case 232: targetChar = '8'; break;
+          case 233: targetChar = '9'; break;
+          case 234: targetChar = '0'; break;
+        }
+        if (isPress) Keyboard.press(targetChar);
+        else Keyboard.release(targetChar);
+      } else {
+        // NumLock kapalı → gerçek HID davranışı
         if (isPress) Keyboard.press((uint8_t)val);
         else Keyboard.release((uint8_t)val);
       }
-    } 
-    else {
-      if (isPress) Keyboard.press((uint8_t)val);
-      else Keyboard.release((uint8_t)val);
+      return;
     }
+
+
   }
 }
 
